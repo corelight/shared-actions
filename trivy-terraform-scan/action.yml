@@ -26,9 +26,9 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        echo "🔧 Installing Trivy …"
+        echo "🔧 Installing Trivy v0.63.0 …"
         curl -sSfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh \
-          | sudo sh -s -- -b /usr/local/bin
+          | sudo sh -s -- -b /usr/local/bin v0.63.0
 
     - name: Run scan and print table
       id: scan
