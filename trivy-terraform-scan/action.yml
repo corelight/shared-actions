@@ -22,15 +22,27 @@ runs:
   steps:
     - uses: actions/checkout@v4
 
+    - name: Skip notice
+      if: env.SKIP_TRIVY == 'true'
+      shell: bash
+      run: echo "::notice::SKIP_TRIVY is set - skipping Trivy scan"
+
     - name: Install Trivy
+      if: env.SKIP_TRIVY != 'true'
       shell: bash
       run: |
         set -euo pipefail
-        echo "🔧 Installing Trivy v0.63.0 …"
-        curl -sSfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh \
-          | sudo sh -s -- -b /usr/local/bin v0.63.0
+        TRIVY_VERSION="0.69.2"
+        echo "🔧 Installing Trivy v${TRIVY_VERSION} …"
+        curl -sSfL -o /tmp/trivy.tar.gz \
+          "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+        tar -xzf /tmp/trivy.tar.gz -C /tmp
+        sudo mv /tmp/trivy /usr/local/bin/
+        rm /tmp/trivy.tar.gz
+        trivy --version
 
     - name: Run scan and print table
+      if: env.SKIP_TRIVY != 'true'
       id: scan
       shell: bash
       run: |
@@ -56,16 +68,17 @@ runs:
         exit $status
 
     - name: Create/update issue (nightly main only)
-      if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && failure()
+      if: env.SKIP_TRIVY != 'true' && github.event_name == 'schedule' && github.ref == 'refs/heads/main' && failure()
       uses: actions/github-script@v7
       with:
         script: |
           const fs   = require('fs');
           const { owner, repo } = context.repo;
 
-          const report = fs.readFileSync('trivy-report.txt', 'utf8')
-                           .trim()
-                           .slice(0, 60000);
+          let report = 'Report file not generated - installation may have failed.';
+          if (fs.existsSync('trivy-report.txt')) {
+            report = fs.readFileSync('trivy-report.txt', 'utf8').trim().slice(0, 60000);
+          }
 
           const title = `⚠️ Trivy scan failed on ${context.ref}`;
           const labels = '${{ inputs.issue-labels }}'.split(',');
